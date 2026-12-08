@@ -156,8 +156,13 @@ var builtinDecisionAlgorithms = []DecisionAlgorithmType{
 // signalTypes and decisionAlgorithms hold the signal families and decision
 // algorithms by type, in catalog order.
 var (
-	signalTypes = newCatalogRegistry("signal", builtinSignalCatalog,
-		func(entry SignalCatalogEntry) string { return entry.Type })
+	signalTypes = func() *extension.Registry[SignalType] {
+		registry := extension.NewRegistry[SignalType]("signal")
+		for _, catalog := range builtinSignalCatalog {
+			registry.MustRegister(catalog.Type, SignalType{Catalog: catalog})
+		}
+		return registry
+	}()
 	decisionAlgorithms = newCatalogRegistry("decision algorithm", builtinDecisionAlgorithms,
 		func(entry DecisionAlgorithmType) string { return entry.Catalog.Type })
 )
@@ -181,7 +186,7 @@ func registeredSpecs[S any](registry *extension.Registry[S]) []S {
 
 func SupportedSignalTypes() []string {
 	types := make([]string, 0, len(signalTypes.Entries()))
-	for _, entry := range registeredSpecs(signalTypes) {
+	for _, entry := range SignalCatalog() {
 		types = append(types, entry.Type)
 	}
 	return cloneSortedStrings(types)
@@ -194,7 +199,8 @@ func IsSupportedSignalType(signalType string) bool {
 
 // LookupSignalCatalog returns the canonical metadata for one signal type.
 func LookupSignalCatalog(signalType string) (SignalCatalogEntry, bool) {
-	return signalTypes.Lookup(signalType)
+	spec, ok := signalTypes.Lookup(signalType)
+	return spec.Catalog, ok
 }
 
 // SupportedDecisionSignalTypes returns signals that can participate in the
@@ -202,7 +208,7 @@ func LookupSignalCatalog(signalType string) (SignalCatalogEntry, bool) {
 // configurable but are consumed by response plugins instead.
 func SupportedDecisionSignalTypes() []string {
 	types := make([]string, 0, len(signalTypes.Entries()))
-	for _, entry := range registeredSpecs(signalTypes) {
+	for _, entry := range SignalCatalog() {
 		if entry.DecisionReferenceable {
 			types = append(types, entry.Type)
 		}
@@ -213,7 +219,11 @@ func SupportedDecisionSignalTypes() []string {
 // SignalCatalog returns the configuration and decision-reference identity for
 // every supported signal family.
 func SignalCatalog() []SignalCatalogEntry {
-	return registeredSpecs(signalTypes)
+	catalog := make([]SignalCatalogEntry, 0, len(signalTypes.Entries()))
+	for _, entry := range signalTypes.Entries() {
+		catalog = append(catalog, entry.Spec.Catalog)
+	}
+	return catalog
 }
 
 func SupportedDecisionPluginTypes() []string {

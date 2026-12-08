@@ -2,6 +2,7 @@ package classification
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,6 +26,9 @@ func (c *Classifier) signalReadiness() map[string]bool {
 	}
 	for _, rule := range c.applicationRules {
 		ready[rule.Type] = true
+	}
+	for _, rule := range c.extensionRules {
+		ready[rule.Catalog.Type] = true
 	}
 	return ready
 }
@@ -186,6 +190,9 @@ func (c *Classifier) evaluateBaseSignals(input SignalEvaluationInput, signalScop
 	// other signals first, and finish collecting evidence before projections.
 	c.recordImageFeatureEvidence(stage, input.RequestFacts.CurrentUserImages, results, &mu)
 	wg.Wait()
+	for _, matches := range results.Extensions {
+		slices.Sort(matches)
+	}
 	request := textForSignal(systemOneQuestionText)
 	for _, evidence := range results.PIIEvidence {
 		results.PIIContentVerified = results.PIIContentVerified || evidence.CoversClean("request", request)

@@ -57,6 +57,7 @@ func NewDecisionEngine(decisions []config.Decision, strategy config.RoutingStrat
 
 // SignalMatches contains all matched signals for decision evaluation
 type SignalMatches struct {
+	Extensions   map[string][]string
 	KeywordRules []string
 	// The matched references of the systemone and application signals: a
 	// rule's name when the rule matches, "<rule>:<label>" for each of its
@@ -539,7 +540,11 @@ func resolveSignalRules(
 	if rules, ok := resolvePrimarySignalRules(signalType, signals); ok {
 		return rules, true
 	}
-	return resolvePolicySignalRules(signalType, signals)
+	if rules, ok := resolvePolicySignalRules(signalType, signals); ok {
+		return rules, true
+	}
+	rules, ok := signals.Extensions[signalType]
+	return rules, ok
 }
 
 func resolvePrimarySignalRules(

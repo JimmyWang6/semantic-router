@@ -35,6 +35,7 @@ type Classifier struct {
 	// applicationRules are the configuration's application signal rules,
 	// compiled into the systemone rules they ask.
 	applicationRules []config.ApplicationRule
+	extensionRules   []extensionSignalRule
 	// windowPaces are the paces its deployments read guard windows at, which
 	// say whether a scan that fell behind its deadline reads the rest of its
 	// windows in time at a larger size.
@@ -84,7 +85,11 @@ func newClassifierWithOptions(cfg *config.RouterConfig, options ...option) (*Cla
 		return nil, fmt.Errorf("config is nil")
 	}
 
-	classifier := &Classifier{Config: cfg, applicationRules: cfg.ApplicationRules()}
+	extensions, err := prepareExtensionSignals(cfg.Signals)
+	if err != nil {
+		return nil, err
+	}
+	classifier := &Classifier{Config: cfg, applicationRules: cfg.ApplicationRules(), extensionRules: extensions}
 
 	// Resolve identity header names from authz.identity config (or defaults).
 	classifier.authzUserIDHeader = cfg.Authz.Identity.GetUserIDHeader()

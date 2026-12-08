@@ -166,6 +166,13 @@ func matchedSignalTrace(ctx *RequestContext) []headers.Item {
 			items = append(items, headers.String(family.signalType+":"+name))
 		}
 	}
+	if ctx.RoutedSignals != nil {
+		for _, signalType := range slices.Sorted(maps.Keys(ctx.RoutedSignals.Extensions)) {
+			for _, name := range ctx.RoutedSignals.Extensions[signalType] {
+				items = append(items, headers.String(signalType+":"+name))
+			}
+		}
+	}
 	return items
 }
 

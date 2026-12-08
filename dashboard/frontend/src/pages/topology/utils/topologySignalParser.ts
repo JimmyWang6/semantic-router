@@ -28,7 +28,9 @@ function signalFromRecord(
     type,
     name,
     description: typeof description === 'string' ? description : undefined,
-    latency: SIGNAL_LATENCY[type],
+    latency: Object.prototype.hasOwnProperty.call(SIGNAL_LATENCY, type)
+      ? SIGNAL_LATENCY[type]
+      : 'Varies',
     config: fields,
   }
 }
@@ -54,6 +56,14 @@ export function extractSignals(config: ConfigData): SignalConfig[] {
     )
   })
 
+  for (const extension of config.signal_extensions ?? []) {
+    for (const record of signalRecords(canonicalCollections[extension.collection])) {
+      addSignal({
+        ...signalFromRecord(extension.type, record),
+        familyLabel: extension.display_name,
+      })
+    }
+  }
   extractProjectionSignals(config).forEach(addSignal)
   return signals
 }

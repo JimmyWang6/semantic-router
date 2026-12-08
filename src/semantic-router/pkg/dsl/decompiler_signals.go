@@ -23,5 +23,6 @@ func (d *decompiler) decompileSignals() {
 	d.decompileInputModalitySignals()
 	d.decompileAgentSignals()
 	d.decompileSystemOneSignals()
+	d.decompileExtensionSignals()
 	d.decompileProjectionSignals()
 }

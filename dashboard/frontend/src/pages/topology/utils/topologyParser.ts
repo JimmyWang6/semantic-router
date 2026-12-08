@@ -190,14 +190,14 @@ function extractModels(config: ConfigData): ModelConfig[] {
  * Group signals by type
  */
 export function groupSignalsByType(signals: SignalConfig[]): Record<SignalType, SignalConfig[]> {
-  const groups = Object.fromEntries(
-    SIGNAL_TYPES.map((signalType) => [signalType, [] as SignalConfig[]]),
-  ) as Record<SignalType, SignalConfig[]>
+  const groups: Record<SignalType, SignalConfig[]> = Object.create(null)
+  SIGNAL_TYPES.forEach((signalType) => {
+    groups[signalType] = []
+  })
 
   signals.forEach((signal) => {
-    if (groups[signal.type]) {
-      groups[signal.type].push(signal)
-    }
+    const family = (groups[signal.type] ??= [])
+    family.push(signal)
   })
 
   return groups

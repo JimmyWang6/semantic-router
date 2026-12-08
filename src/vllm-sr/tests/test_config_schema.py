@@ -378,3 +378,50 @@ def test_budgets_validate_and_refuse_what_cannot_be_enforced() -> None:
             {"version": "v0.5", "global": {"services": {"budgets": bad}}}
         )
         assert any(error.startswith(field) for error in errors), (bad, errors)
+
+
+def test_cli_preserves_referenced_external_signal_payloads() -> None:
+    signals = {
+        "test_prefix": [{"name": "hello", "prefix": "hello", "extra": {"limit": 2}}]
+    }
+    recipe = {
+        "name": "default",
+        "signals": signals,
+        "decisions": [
+            {
+                "name": "greeting",
+                "rules": {"type": "test_prefix", "name": "hello", "label": "allowed"},
+                "modelRefs": [{"model": "mock"}],
+            }
+        ],
+    }
+    document = {"version": "v0.5", "recipes": [recipe]}
+    parsed = parse_user_config_data(document, log_summary=False)
+    assert parsed.model_dump(exclude_unset=True)["recipes"][0]["signals"] == signals
+
+    unreferenced = {**recipe, "name": "unreferenced", "decisions": []}
+    errors = validate_config_structure({**document, "recipes": [recipe, unreferenced]})
+    assert any("recipes.1.signals.test_prefix" in error for error in errors)
+
+
+def test_cli_rejects_builtin_type_as_a_misspelled_signal_collection() -> None:
+    document = {
+        "version": "v0.5",
+        "recipes": [
+            {
+                "name": "default",
+                "signals": {"keyword": [{"name": "hello"}]},
+                "decisions": [
+                    {
+                        "name": "greeting",
+                        "rules": {"type": "keyword", "name": "hello"},
+                        "modelRefs": [{"model": "mock"}],
+                    }
+                ],
+            }
+        ],
+    }
+    assert any(
+        "recipes.0.signals.keyword" in error
+        for error in validate_config_structure(document)
+    )

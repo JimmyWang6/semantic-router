@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	routerconfig "github.com/vllm-project/semantic-router/src/semantic-router/pkg/config"
 )
 
 const (
@@ -62,14 +64,15 @@ type viewDescriptor struct {
 }
 
 type schemaIndex struct {
-	ContractVersion string                  `json:"contract_version"`
-	ConfigVersion   string                  `json:"config_version"`
-	SchemaID        string                  `json:"schema_id"`
-	SchemaETag      string                  `json:"schema_etag"`
-	DefaultView     string                  `json:"default_view"`
-	Views           []viewDescriptor        `json:"views"`
-	Sections        []indexSection          `json:"sections"`
-	Surfaces        map[string]surfaceIndex `json:"surfaces"`
+	ContractVersion  string                            `json:"contract_version"`
+	ConfigVersion    string                            `json:"config_version"`
+	SchemaID         string                            `json:"schema_id"`
+	SchemaETag       string                            `json:"schema_etag"`
+	DefaultView      string                            `json:"default_view"`
+	Views            []viewDescriptor                  `json:"views"`
+	Sections         []indexSection                    `json:"sections"`
+	Surfaces         map[string]surfaceIndex           `json:"surfaces"`
+	SignalExtensions []routerconfig.SignalCatalogEntry `json:"signal_extensions,omitempty"`
 }
 
 type sectionField struct {
@@ -113,7 +116,7 @@ func Render(options ViewOptions) (Representation, error) {
 	if view == "" {
 		view = ViewIndex
 	}
-	if view == ViewFull {
+	if view == ViewFull && len(routerconfig.ExtensionSignalPayloadSamples()) == 0 {
 		return representation(Document(), "application/schema+json"), nil
 	}
 
@@ -122,11 +125,25 @@ func Render(options ViewOptions) (Representation, error) {
 		return Representation{}, err
 	}
 
+	extensions, err := withRuntimeSignalExtensions(document)
+	if err != nil {
+		return Representation{}, err
+	}
 	var payload any
 	contentType := "application/json"
 	switch view {
+	case ViewFull:
+		payload, contentType = document, "application/schema+json"
 	case ViewIndex:
-		payload, err = buildIndex(document)
+		var index schemaIndex
+		index, err = buildIndex(document)
+		index.SignalExtensions = extensions
+		if err == nil && len(extensions) != 0 {
+			var encoded []byte
+			encoded, err = json.MarshalIndent(document, "", "  ")
+			index.SchemaETag = representation(append(encoded, '\n'), "").ETag
+		}
+		payload = index
 	case ViewSection:
 		if options.Expanded {
 			contentType = "application/schema+json"

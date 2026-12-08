@@ -108,6 +108,8 @@ type CanonicalSignals struct {
 	InputModality []InputModalityRule `yaml:"input_modality,omitempty"`
 	Agent         []AgentRule         `yaml:"agent,omitempty"`
 	SystemOne     []SystemOneRule     `yaml:"systemone,omitempty"`
+
+	Extensions map[string][]*StructuredPayload `yaml:",inline" json:"-" jsonschema:"-"`
 }
 
 // CanonicalProjections groups a recipe's derived routing outputs under
@@ -577,6 +579,7 @@ func normalizeSignals(signals CanonicalSignals) Signals {
 		InputModalityRules: append([]InputModalityRule(nil), signals.InputModality...),
 		AgentRules:         append([]AgentRule(nil), signals.Agent...),
 		SystemOneRules:     append([]SystemOneRule(nil), signals.SystemOne...),
+		Extensions:         cloneSignalExtensions(signals.Extensions),
 	}
 }
 
