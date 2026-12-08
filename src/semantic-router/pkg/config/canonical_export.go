@@ -81,6 +81,7 @@ func canonicalSignalsFromSignals(signals Signals) CanonicalSignals {
 		InputModality: append([]InputModalityRule(nil), signals.InputModalityRules...),
 		Agent:         append([]AgentRule(nil), signals.AgentRules...),
 		SystemOne:     append([]SystemOneRule(nil), signals.SystemOneRules...),
+		Extensions:    cloneSignalExtensions(signals.Extensions),
 	}
 }
 

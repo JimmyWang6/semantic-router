@@ -78,6 +78,11 @@ func applyCanonicalRecipeState(cfg *RouterConfig, canonical *CanonicalConfig) er
 		recipes = append(recipes, routingRecipeFromCanonical(cfg.RoutingDefaults, CanonicalRecipe{Name: string(defaultRecipe)}))
 	}
 	for i := range recipes {
+		signals := &recipes[i].Profile.Signals
+		signals.extensionRules, err = signals.ExtensionSignalRules()
+		if err != nil {
+			return fmt.Errorf("%s: %w", recipePath(string(recipes[i].Name)), err)
+		}
 		if err = layerRecipePlugins(cfg.GlobalPlugins, &recipes[i]); err != nil {
 			return err
 		}

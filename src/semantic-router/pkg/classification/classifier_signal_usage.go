@@ -91,6 +91,9 @@ func (c *Classifier) getAllSignalTypes() map[string]bool {
 			allSignals[strings.ToLower(config.SignalTypeProjection+":"+output.Name)] = true
 		}
 	}
+	for _, rule := range c.extensionRules {
+		allSignals[strings.ToLower(signalConfidenceKey(rule.Catalog.Type, rule.Name))] = true
+	}
 	c.expandTransitiveSignalDependencies(allSignals)
 
 	return allSignals

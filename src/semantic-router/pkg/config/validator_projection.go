@@ -409,6 +409,13 @@ func projectionDeclaredSignals(cfg *RouterConfig) map[string]map[string]struct{}
 		}
 		declared[spec.signalType][spec.name] = struct{}{}
 	}
+	extensions, _ := cfg.Signals.ExtensionSignalRules() // Canonical payloads were validated at load.
+	for _, rule := range extensions {
+		if declared[rule.Catalog.Type] == nil {
+			declared[rule.Catalog.Type] = make(map[string]struct{})
+		}
+		declared[rule.Catalog.Type][rule.Name] = struct{}{}
+	}
 	return declared
 }
 

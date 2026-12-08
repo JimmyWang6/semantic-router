@@ -10,9 +10,16 @@ import type {
 import type { TopologyOptionalCacheConfig } from './cacheTypes'
 
 // ============== Signal Types ==============
-export type SignalType = CanonicalSignalType | 'projection'
+export type SignalType = CanonicalSignalType | 'projection' | (string & Record<never, never>)
+
+export interface SignalExtension {
+  type: string
+  collection: string
+  display_name: string
+}
 
 export interface SignalConfig {
+  familyLabel?: string
   type: SignalType
   name: string
   description?: string
@@ -338,6 +345,7 @@ export interface FilterState {
 
 // ============== Config Data (from API) ==============
 export interface ConfigData {
+  signal_extensions?: SignalExtension[]
   default_recipe?: { name: string; description?: string }
   projections?: {
     scores?: Array<{

@@ -25,6 +25,7 @@ type DomainClassificationResult struct {
 
 // SignalResults contains all evaluated signal results.
 type SignalResults struct {
+	Extensions          map[string][]string // Matched rule and label references by extension type.
 	MatchedKeywordRules []string
 	MatchedKeywords     []string // The actual keywords that matched (not rule names)
 	// The matched references of each systemone and application signal type:
@@ -93,6 +94,7 @@ type SignalResults struct {
 // and failures a rule tree reads.
 func (r *SignalResults) Matches() *decision.SignalMatches {
 	return &decision.SignalMatches{
+		Extensions:         r.Extensions,
 		KeywordRules:       r.MatchedKeywordRules,
 		DomainRules:        r.MatchedDomainRules,
 		FactCheckRules:     r.MatchedFactCheckRules,

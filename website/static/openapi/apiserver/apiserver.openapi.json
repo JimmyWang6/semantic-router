@@ -7154,6 +7154,39 @@
                             ]
                           }
                         },
+                        "signal_extensions": {
+                          "nullable": true,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "collection": {
+                                "type": "string"
+                              },
+                              "decision_referenceable": {
+                                "type": "boolean"
+                              },
+                              "display_name": {
+                                "type": "string"
+                              },
+                              "observation_key": {
+                                "type": "string"
+                              },
+                              "reference_qualifier": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "display_name",
+                              "collection",
+                              "decision_referenceable"
+                            ]
+                          }
+                        },
                         "surfaces": {
                           "nullable": true,
                           "type": "object",

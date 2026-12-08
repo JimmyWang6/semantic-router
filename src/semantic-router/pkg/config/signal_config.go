@@ -29,6 +29,9 @@ type Signals struct {
 	InputModalityRules []InputModalityRule `yaml:"input_modality,omitempty"`
 	AgentRules         []AgentRule         `yaml:"agent,omitempty"`
 	SystemOneRules     []SystemOneRule     `yaml:"systemone,omitempty"`
+
+	Extensions     map[string][]*StructuredPayload `yaml:",inline" json:"extensions,omitempty"`
+	extensionRules []ExtensionSignalRule
 }
 
 type KeywordRule struct {

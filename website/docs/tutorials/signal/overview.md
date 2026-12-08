@@ -90,6 +90,49 @@ recipes:
 A decision's condition names the rule by its condition type and name:
 `{type: domain, name: math}`. Choose a signal by the kind of fact you need.
 
+### Register a signal in a custom Router build
+
+A Go package can register a signal family with
+`config.RegisterSignal(config.NewSignalType(...))` before the Router loads
+configuration. The family specifies the decision condition type, the
+configuration collection, and the observation key. The rule name is owned by
+the Router. Declare the other fields in the payload struct with matching
+`json` and `yaml` tags, and use `SignalOptions` for strict decoding,
+defaults, and validation.
+
+Implement `classification.ExtensionSignal` on the payload pointer. Its
+`Evaluate` method receives request text, conversation turns, headers, and
+metadata. Treat the payload as immutable between calls, honor the supplied
+context, and return a confidence in `[0, 1]`. A family with the `label`
+qualifier declares the allowed labels per rule and publishes matches with
+`SignalInput.MatchLabel`.
+
+For example, if a package registers both the type and collection as
+`prompt_prefix`, a recipe in that custom build can use it like this:
+
+```text
+recipes:
+  - name: default
+    signals:
+      prompt_prefix:
+        - name: coding_request
+          prefix: "Review this patch"
+    decisions:
+      - name: code-review
+        rules: {type: prompt_prefix, name: coding_request}
+        modelRefs:
+          - model: code-model
+```
+
+Register the package in the Router binary that runs this recipe. The runtime
+configuration schema and Dashboard Topology include registered families.
+The bundled CLI can carry an opaque extension collection when a decision in
+the same recipe references its name as a signal type. Use the same name for
+the type and collection when using that CLI with a custom build. The
+Router validates the rule payload when it loads the configuration. The DSL
+round-trips extension rules as `SIGNAL <type> <name>` blocks with a
+`payload_json` string.
+
 ### The System One Primitive
 
 | Signal | Condition type | Use it to |

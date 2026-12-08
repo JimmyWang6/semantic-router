@@ -83,7 +83,9 @@ func validateDecisionLeafNode(
 	systemOne := strings.EqualFold(node.Type, SignalTypeSystemOne)
 	application := IsApplicationSignalType(strings.ToLower(strings.TrimSpace(node.Type)))
 	if node.Label != "" && !systemOne && !application {
-		return fmt.Errorf("decision '%s': label is only supported on systemone and application signal conditions", decisionName)
+		if err := validateExtensionSignalLabel(cfg, node); err != nil {
+			return fmt.Errorf("decision '%s': %w", decisionName, err)
+		}
 	}
 	if systemOne {
 		if err := validateSystemOneLeaf(cfg, decisionName, node); err != nil {
