@@ -14,12 +14,19 @@ func (c *Compiler) compileSignals() {
 			signal.compile(c, s)
 			continue
 		}
+		if extension, ok := config.LookupExtensionSignal(s.SignalType); ok {
+			c.compileExtensionSignal(extension, s)
+			continue
+		}
 		fn, ok := signalCompilerByType[s.SignalType]
 		if !ok {
 			c.addError(s.Pos, "unknown signal type %q", s.SignalType)
 			continue
 		}
 		fn(c, s)
+	}
+	if _, err := c.config.Signals.ExtensionSignalRules(); err != nil {
+		c.addError(Position{}, "%v", err)
 	}
 }
 

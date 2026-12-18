@@ -25,7 +25,8 @@ func (c *Classifier) buildSignalDispatchers(input SignalEvaluationInput, results
 		results, mu, textForSignal, input.PriorUserMessages, input.ToolResultTexts, input.ToolResultScanIncomplete,
 		input.ConversationFacts, input.RequestFacts, usedSignals,
 	)...)
-	return append(dispatchers, c.buildApplicationSignalDispatchers(input, results, mu, textForSignal, usedSignals)...)
+	dispatchers = append(dispatchers, c.buildApplicationSignalDispatchers(input, results, mu, textForSignal, usedSignals)...)
+	return c.appendExtensionSignalDispatchers(dispatchers, input, results, mu, textForSignal, usedSignals)
 }
 
 func (c *Classifier) buildPrimarySignalDispatchers(input SignalEvaluationInput, results *SignalResults, mu *sync.Mutex, textForSignal func(string) string) []signalDispatch {

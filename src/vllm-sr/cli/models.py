@@ -62,6 +62,7 @@ DEFAULT_RECIPE_NAME = "default"
 MAX_DECISION_ANNOTATIONS = 32
 MAX_DECISION_ANNOTATION_BYTES = 4096
 # Condition types whose conditions may name one of the rule's options.
+BUILTIN_CONDITION_TYPES = frozenset((*surface_types("signals"), "projection"))
 LABELED_CONDITION_TYPES = frozenset(
     surface["type"]
     for surface in routing_surface_catalog()["signals"]
@@ -732,7 +733,9 @@ class AgentRule(BaseModel):
 
 
 class Signals(BaseModel):
-    """All signal configurations."""
+    """Signal collections validated by the Router config schema."""
+
+    model_config = ConfigDict(extra="allow")
 
     keywords: Optional[List[KeywordSignal]] = []
     domains: Optional[List[Domain]] = []
@@ -826,7 +829,11 @@ class Condition(BaseModel):
             raise ValueError("leaf condition node requires both type and name")
         if self.conditions:
             raise ValueError("leaf condition node cannot define child conditions")
-        if self.label is not None and self.type not in LABELED_CONDITION_TYPES:
+        if (
+            self.label is not None
+            and self.type in BUILTIN_CONDITION_TYPES
+            and self.type not in LABELED_CONDITION_TYPES
+        ):
             raise ValueError(
                 "label is only valid for systemone and application signal conditions"
             )

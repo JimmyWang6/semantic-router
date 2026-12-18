@@ -124,6 +124,7 @@ func (d *decompiler) appendSignalsToProgram(prog *Program) {
 	d.appendCoreSignals(prog)
 	d.appendOperationalSignals(prog)
 	d.appendSafetySignals(prog)
+	prog.Signals = append(prog.Signals, d.extensionSignalDeclarations()...)
 	d.appendProjectionPartitions(prog)
 	d.appendProjectionScores(prog)
 	d.appendProjectionMappings(prog)

@@ -42,11 +42,73 @@ def _normalise_scalar(value: Any) -> Any:
     return value
 
 
+def _decision_signal_types(rules: Any) -> set[str]:
+    if not isinstance(rules, dict):
+        return set()
+    signal_type = rules.get("type")
+    types = {signal_type} if isinstance(signal_type, str) else set()
+    children = rules.get("conditions")
+    if isinstance(children, list):
+        for child in children:
+            types.update(_decision_signal_types(child))
+    return types
+
+
+def _schema_for_extensions(
+    document: dict[str, Any], schema: dict[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    definitions = schema["$defs"]
+    properties = definitions["CanonicalSignals"]["properties"]
+    allowed_types = definitions["RuleNode"]["properties"]["type"]["enum"]
+    builtins = {signal["type"] for signal in schema["x-vllm-sr"]["signals"]}
+    builtins.update(allowed_types)
+    extension_types: set[str] = set()
+    errors: list[str] = []
+    recipes = document.get("recipes")
+    if not isinstance(recipes, list):
+        return schema, errors
+    for index, recipe in enumerate(recipes):
+        if not isinstance(recipe, dict) or not isinstance(recipe.get("signals"), dict):
+            continue
+        decisions = recipe.get("decisions")
+        referenced: set[str] = set()
+        if isinstance(decisions, list):
+            for decision in decisions:
+                if isinstance(decision, dict):
+                    referenced.update(_decision_signal_types(decision.get("rules")))
+        for name in recipe["signals"].keys() - properties.keys():
+            if (
+                name not in builtins
+                and name in referenced
+                and re.fullmatch(r"[a-z][a-z0-9_]*", name)
+            ):
+                extension_types.add(name)
+            else:
+                errors.append(
+                    f"recipes.{index}.signals.{name}: unknown collection must match a "
+                    "signal type referenced by a decision in this recipe"
+                )
+    if not extension_types:
+        return schema, sorted(errors)
+    for name in sorted(extension_types):
+        properties[name] = {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {"name": {"type": "string", "minLength": 1}},
+            },
+        }
+        allowed_types.append(name)
+    return schema, sorted(errors)
+
+
 def validate_config_structure(data: dict[str, Any]) -> list[str]:
     """Return stable JSON-Schema errors without applying Router semantics."""
 
     document = _normalise_scalar(copy.deepcopy(data))
-    validator = _Validator(schema_document())
+    schema, extension_errors = _schema_for_extensions(document, schema_document())
+    validator = _Validator(schema)
     errors = sorted(
         validator.iter_errors(document),
         key=lambda error: (
@@ -65,4 +127,4 @@ def validate_config_structure(data: dict[str, Any]) -> list[str]:
                 )
                 continue
         rendered.append(f"{path}: {error.message}")
-    return rendered
+    return rendered + extension_errors

@@ -1,6 +1,9 @@
 package services
 
 import (
+	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/classification"
@@ -34,7 +37,7 @@ func buildMatchedSignals(signals *classification.SignalResults) *MatchedSignals 
 		return &MatchedSignals{}
 	}
 
-	return &MatchedSignals{
+	matched := &MatchedSignals{
 		Keywords:      signals.MatchedKeywordRules,
 		Domains:       signals.MatchedDomainRules,
 		FactCheck:     signals.MatchedFactCheckRules,
@@ -55,6 +58,12 @@ func buildMatchedSignals(signals *classification.SignalResults) *MatchedSignals 
 		SystemOne:     signals.MatchedSystemOneRules,
 		Projection:    signals.MatchedProjectionRules,
 	}
+	for _, signalType := range slices.Sorted(maps.Keys(signals.Extensions)) {
+		for _, ref := range signals.Extensions[signalType] {
+			appendSignalToMatchedSignals(matched, signalType, ref)
+		}
+	}
+	return matched
 }
 
 // extractUsedSignalsFromDecision extracts all signals used in a decision's rule configuration.
@@ -127,6 +136,12 @@ func getUnmatchedSignals(
 		}
 	}
 
+	classifier.VisitExtensionSignals(func(signalType, name string) {
+		if !slices.Contains(signals.Extensions[signalType], name) {
+			appendSignalToMatchedSignals(unmatched, signalType, name)
+		}
+	})
+
 	return unmatched
 }
 
@@ -141,11 +156,22 @@ func matchedReferences(signals *classification.SignalResults, signalType string)
 }
 
 func appendSignalToMatchedSignals(target *MatchedSignals, signalType string, signalName string) {
-	resolver, ok := matchedSignalResolvers[strings.ToLower(strings.TrimSpace(signalType))]
-	if !ok {
+	signalType = strings.ToLower(strings.TrimSpace(signalType))
+	signalName = strings.TrimSpace(signalName)
+	if resolver, ok := matchedSignalResolvers[signalType]; ok {
+		appendSignalName(resolver(target), signalName)
 		return
 	}
-	appendSignalName(resolver(target), strings.TrimSpace(signalName))
+	entry, ok := config.LookupExtensionSignal(signalType)
+	if !ok || entry.ObservationKey == "" || signalName == "" {
+		return
+	}
+	if target.Extensions == nil {
+		target.Extensions = make(map[string][]string)
+	}
+	names := target.Extensions[entry.ObservationKey]
+	appendSignalName(&names, signalName)
+	target.Extensions[entry.ObservationKey] = names
 }
 
 func collectUnmatchedRuleNames[T any](target *[]string, rules []T, matched []string, nameFn func(T) string) {
@@ -214,4 +240,22 @@ func collectUnreferencedRules(target *[]string, rules []string, matched []string
 			*target = append(*target, rule)
 		}
 	}
+}
+
+// MarshalJSON includes extension families under their registered observation
+// keys, alongside the typed built-in observations.
+func (signals MatchedSignals) MarshalJSON() ([]byte, error) {
+	type wire MatchedSignals
+	data, err := json.Marshal(wire(signals))
+	if err != nil || len(signals.Extensions) == 0 {
+		return data, err
+	}
+	var fields map[string][]string
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	for key, names := range signals.Extensions {
+		fields[key] = names
+	}
+	return json.Marshal(fields)
 }

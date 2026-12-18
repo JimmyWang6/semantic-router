@@ -1,6 +1,7 @@
 // topology/utils/api.ts - API calls for topology
 
 import type { PreviewOptions } from '../previewRequest'
+import { ROUTER_CONFIG_EXTENSION } from '../../../generated/routerConfigContract'
 import {
   TestQueryResult,
   MatchedSignal,
@@ -222,6 +223,10 @@ export async function fetchTopologyConfig() {
     ]
   }
 
+  if (hasExtensionSignals(config)) {
+    config.signal_extensions = await fetchSignalExtensions()
+  }
+
   if (!globalResponse.ok) {
     return config
   }
@@ -231,4 +236,28 @@ export async function fetchTopologyConfig() {
     ...config,
     global: effectiveGlobal,
   }
+}
+
+function hasExtensionSignals(config: ConfigData): boolean {
+  const builtins = new Set<string>(
+    ROUTER_CONFIG_EXTENSION.signals.map(({ collection }) => collection),
+  )
+  const collections = [
+    config.routing?.signals,
+    ...(config.recipes ?? []).map((recipe) => recipe.routing?.signals),
+  ]
+  return collections.some((signals) => Object.keys(signals ?? {}).some((key) => !builtins.has(key)))
+}
+
+async function fetchSignalExtensions(): Promise<ConfigData['signal_extensions']> {
+  try {
+    const response = await fetch('/api/router/config/schema?view=index')
+    if (response.ok) {
+      const index = (await response.json()) as Pick<ConfigData, 'signal_extensions'>
+      return index.signal_extensions
+    }
+  } catch {
+    // The bundled catalog still works when the runtime schema is unavailable.
+  }
+  return undefined
 }

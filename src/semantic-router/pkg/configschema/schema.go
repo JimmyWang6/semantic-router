@@ -152,6 +152,9 @@ func GenerateFromSource(repositoryRoot string) ([]byte, error) {
 	setResponseGuardConditionSchema(schema, append(routerconfig.SupportedSignalTypes(), routerconfig.SignalTypeProjection))
 	addPluginPayloadConditions(schema, pluginRefs)
 	addAlgorithmExtensionBlocks(reflector, schema)
+	if err = addExtensionSignalCollections(reflector, schema); err != nil {
+		return nil, err
+	}
 	extension, err := buildExtension(schema, pluginRefs)
 	if err != nil {
 		return nil, err

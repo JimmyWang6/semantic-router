@@ -71,6 +71,8 @@ type IntentOptions struct {
 
 // MatchedSignals represents all matched signals from signal evaluation.
 type MatchedSignals struct {
+	Extensions map[string][]string `json:"-"`
+
 	Keywords      []string `json:"keywords,omitempty"`
 	Domains       []string `json:"domains,omitempty"`
 	FactCheck     []string `json:"fact_check,omitempty"`

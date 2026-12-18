@@ -443,10 +443,11 @@ export function buildTopology(model: TopologyModel, options: TopologyOptions) {
       },
     ],
     signal: model.signalTypes.map((type) => {
-      const names = (model.signalsByType.get(type) ?? []).map((signal) => signal.name)
+      const family = model.signalsByType.get(type) ?? []
+      const names = family.map((signal) => signal.name)
       return {
         kind: 'signal' as const,
-        label: signalTypeLabel(type),
+        label: family[0]?.familyLabel ?? signalTypeLabel(type),
         sublabel: names.length ? names.slice(0, 3).join(', ') : 'referenced, not declared',
         count: names.length,
         signalType: type,

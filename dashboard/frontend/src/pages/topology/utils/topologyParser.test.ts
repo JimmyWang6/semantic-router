@@ -35,3 +35,26 @@ describe('parseConfigToTopology rules', () => {
     expect(getDecisionReachability(fallback, signals).isFallback).toBe(true)
   })
 })
+
+it('lists extension signals using the runtime catalog collection and label', () => {
+  const topology = parseConfigToTopology({
+    signal_extensions: [
+      { type: 'prefix', collection: 'prefixes', display_name: 'Prompt prefixes' },
+    ],
+    routing: {
+      signals: {
+        prefixes: [{ name: 'greeting', prefix: 'hello' }],
+        misspelled: [{ name: 'ignored' }],
+      },
+    },
+  })
+  expect(topology.signals).toEqual([
+    {
+      type: 'prefix',
+      name: 'greeting',
+      familyLabel: 'Prompt prefixes',
+      latency: 'Varies',
+      config: { prefix: 'hello' },
+    },
+  ])
+})
