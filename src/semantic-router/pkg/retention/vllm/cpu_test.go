@@ -2,6 +2,7 @@ package vllm
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -122,5 +123,85 @@ func TestRetentionCPUEncodingFailure(t *testing.T) {
 		require.Equal(t, retention.StatusFailed, o.Status)
 		require.Equal(t, tc.reason, o.Reason)
 		require.Nil(t, o.Translated)
+	}
+}
+
+func TestRetentionCPUMessageShape(t *testing.T) {
+	yes := true
+	prefer := &config.DecisionRetention{PreferPrefixRetention: &yes}
+	for _, tc := range []struct {
+		name, body string
+		want       retention.Status
+	}{
+		{"empty array", `{"messages":[]}`, retention.StatusTranslated},
+		{"escaped name", `{"mess\u0061ges":[{}]}`, retention.StatusTranslated},
+		{"null", `{"messages":null}`, retention.StatusUnsupported},
+		{"string", `{"messages":"[]"}`, retention.StatusUnsupported},
+		{"object", `{"messages":{}}`, retention.StatusUnsupported},
+		{"literal count key", `{"messages":{"#":0}}`, retention.StatusUnsupported},
+		{"escaped count key", `{"messages":{"\u0023":1}}`, retention.StatusUnsupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, o := cpuBinding().Dispatch(t.Context(), prefer, "scoped", []byte(tc.body))
+			require.Equal(t, tc.want, o.Status)
+			if tc.want == retention.StatusUnsupported {
+				require.Equal(t, []byte(tc.body), body)
+				require.Nil(t, o.Translated)
+			} else {
+				require.True(t, gjson.GetBytes(body, "kv_hints").Exists())
+			}
+		})
+	}
+}
+
+func TestRetentionCPULeaseIDLength(t *testing.T) {
+	yes := true
+	prefer := &config.DecisionRetention{PreferPrefixRetention: &yes}
+	for _, tc := range []struct {
+		name, lease string
+		want        retention.Status
+	}{
+		{"over 256 bytes", strings.Repeat("会", 86), retention.StatusTranslated},
+		{"256 code points", strings.Repeat("𐐀", 256), retention.StatusTranslated},
+		{"257 code points", strings.Repeat("会", 257), retention.StatusFailed},
+		{"257 ASCII", strings.Repeat("x", 257), retention.StatusFailed},
+		{"invalid UTF-8", "lease\xff", retention.StatusFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, o := cpuBinding().Dispatch(t.Context(), prefer, tc.lease, []byte(chat))
+			require.Equal(t, tc.want, o.Status)
+			if tc.want == retention.StatusFailed {
+				require.Equal(t, "hint_encoding_failed", o.Reason)
+				require.Nil(t, o.Translated)
+				require.JSONEq(t, chat, string(body))
+			} else {
+				require.Equal(t, tc.lease, gjson.GetBytes(body, "kv_hints.actions.0.payload.lease_id").String())
+			}
+		})
+	}
+}
+
+func BenchmarkRetentionCPUEncode(b *testing.B) {
+	a := ExperimentalCPUHints{Enabled: true, CPUOffloading: true, HTTPKVHints: true}
+	yes := true
+	tr := a.Translate(retention.Directive{PreferPrefixRetention: &yes})
+	prefix := `{"model":"t","messages":[{"role":"user","content":"` + strings.Repeat("a", 1<<20) + `"}]`
+	for _, tc := range []struct {
+		name, suffix string
+		wantErr      error
+	}{
+		{"retain", "}", nil},
+		{"existing", `,"kv_hints":{"input":true}}`, retention.ErrUnsupportedRequest},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			body := []byte(prefix + tc.suffix)
+			b.ReportAllocs()
+			b.SetBytes(int64(len(body)))
+			for b.Loop() {
+				if _, err := a.Encode(body, "scoped", tr); !errors.Is(err, tc.wantErr) {
+					b.Fatalf("Encode() error = %v, want %v", err, tc.wantErr)
+				}
+			}
+		})
 	}
 }

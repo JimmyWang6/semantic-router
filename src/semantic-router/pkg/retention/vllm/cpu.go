@@ -4,6 +4,7 @@ package vllm
 import (
 	"encoding/json"
 	"errors"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
@@ -59,13 +60,17 @@ func (a ExperimentalCPUHints) Encode(body []byte, session string, tr retention.T
 	c := a.Capability()
 	if tr.Status != retention.StatusTranslated || tr.Capability.Backend != c.Backend || tr.Capability.Version != c.Version ||
 		len(tr.Actions) != 1 || tr.Actions[0].Value != "true" || !c.Supports(tr.Actions[0].Feature) ||
-		session == "" || len(session) > 256 {
+		session == "" || !utf8.ValidString(session) || utf8.RuneCountInString(session) > 256 {
 		return nil, errors.New("invalid vLLM CPU retention translation")
 	}
 	if !json.Valid(body) {
 		return nil, errors.New("invalid chat request")
 	}
-	if !gjson.GetBytes(body, "messages").IsArray() || gjson.GetBytes(body, "kv_hints").Exists() {
+	// Query the array length so GetBytes never copies the messages array.
+	// A computed count has no source offset. A literal "#" field in an
+	// object has a nonzero offset, even when its value is numeric.
+	count := gjson.GetBytes(body, "messages.#")
+	if count.Type != gjson.Number || count.Index != 0 || gjson.GetBytes(body, "kv_hints").Exists() {
 		return nil, retention.ErrUnsupportedRequest
 	}
 
