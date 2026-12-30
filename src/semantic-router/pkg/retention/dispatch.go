@@ -2,12 +2,17 @@ package retention
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/config"
 )
+
+// ErrUnsupportedRequest lets a request adapter decline a body it cannot
+// safely annotate, for example when the caller supplied its own hints.
+var ErrUnsupportedRequest = errors.New("unsupported retention request")
 
 // RequestAdapter encodes a soft hint in a provider request. It receives an
 // opaque session scoped to this target. Encoding alone cannot produce an ACK.
@@ -33,16 +38,23 @@ func (b Binding) Dispatch(ctx context.Context, directive *config.DecisionRetenti
 	}
 	switch a := b.Adapter.(type) {
 	case RequestAdapter:
+		// Only record a request translation if it makes it into the body.
+		translation := o.Translated
+		o.Translated = nil
 		if session == "" {
 			return body, o.stop(StatusUnsupported, "missing_session_scope")
 		}
-		encoded, err := a.Encode(body, session, *cloneTranslation(o.Translated))
+		encoded, err := a.Encode(body, session, *cloneTranslation(translation))
 		if ctx.Err() != nil {
 			return body, o.stop(StatusFailed, "cancelled")
+		}
+		if errors.Is(err, ErrUnsupportedRequest) {
+			return body, o.stop(StatusUnsupported, "unsupported_request")
 		}
 		if err != nil || len(encoded) == 0 {
 			return body, o.stop(StatusFailed, "hint_encoding_failed")
 		}
+		o.Translated = translation
 		return encoded, o
 	case Adapter:
 		return body, confirm(ctx, o, a)
