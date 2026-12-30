@@ -230,6 +230,51 @@ the principal, recipe, endpoint, model and original session. Session keys
 stay out of the receipt. Looper and multi-pass structured output calls are
 excluded. These bindings are a Go integration point, with no new recipe keys.
 
+### Experimental vLLM CPU offloading
+
+Stock vLLM HTTP targets remain `unsupported`. The pinned
+[CPU retention API](https://github.com/vllm-project/vllm/blob/0b7b826982861f87b93e644d647febc9a176c7d4/docs/features/kv_offloading_usage.md#cpu-hint-retention)
+accepts hints through AsyncLLM and gRPC. The
+[OpenAI Chat transport](https://github.com/vllm-project/vllm/pull/68333)
+is a separate proposal. `vllm.CPUHintsVersion` identifies the two contract
+revisions together. It does not identify a released build.
+
+Only install the following binding after verifying both contracts on every
+replica. Use the resolved target and the version from the deployment's
+independent capability check.
+
+```go
+router.RetentionAdapters = map[extproc.RetentionTarget]retention.Binding{
+    target: {
+        Backend: "vllm", Version: verifiedVersion,
+        Adapter: vllm.ExperimentalCPUHints{
+            Enabled: true, CPUOffloading: true, HTTPKVHints: true,
+        },
+    },
+}
+```
+
+Use a [conversation signal](../signal/heuristic/conversation) such as
+`current_tool_loop` (source `active_tool_loop`) to select decisions that set
+`prefer_prefix_retention: true`. Retaining every request can leave all
+chunks competing for eviction with the same priority.
+
+- Each matching turn sends `cpu.retain` with the same scoped lease ID and
+  fresh message and action IDs. The CPU tier chooses the lease duration.
+  The Router never converts `ttl_turns` to seconds.
+- `drop: true` takes precedence and sends only `cpu.invalidate` with
+  `scope: "request"`. It targets chunks stored by this request when it
+  finishes. Live leases can still protect chunks. Omitted or false fields
+  never trigger `cpu.release`.
+- If the request already has `kv_hints`, the adapter reports `unsupported`
+  and leaves the body intact. Enforce any restrictions on client-supplied
+  hints at ingress. The adapter never sets or replaces `session_id`.
+
+These hints are best effort. The receipt stops at `translated` even if the
+backend returns HTTP 200. It cannot establish residency or eviction.
+Scoped lease IDs isolate lease names. The backend must also isolate the
+cached KV data between tenants.
+
 ## Data and Security
 
 The directive carries policy metadata, not prompt or response content. The
